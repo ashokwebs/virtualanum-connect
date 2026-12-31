@@ -111,32 +111,32 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
       </div>
 
       {!canEdit && (
-        <div className="split-banner" style={{ marginBottom: 14 }}>
+        <div className="dispatch-action-strip" style={{ marginBottom: 14 }}>
           <span>{t.readOnlyNotice}</span>
         </div>
       )}
 
-      <div className="kpi-strip">
-        <div className="kpi-box">
-          <div className="kpi-label">{t.present}</div>
-          <div className="kpi-value mono" style={{ color: 'var(--emerald)' }}>{counts.present}</div>
+      <div className="ledger-summary-bar">
+        <div className="summary-cell">
+          <div className="summary-label">{t.present}</div>
+          <div className="summary-val mono" style={{ color: 'var(--emerald)' }}>{counts.present}</div>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{t.late}</div>
-          <div className="kpi-value mono" style={{ color: 'var(--amber)' }}>{counts.late}</div>
+        <div className="summary-cell">
+          <div className="summary-label">{t.late}</div>
+          <div className="summary-val mono" style={{ color: 'var(--amber)' }}>{counts.late}</div>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{t.absent}</div>
-          <div className="kpi-value mono" style={{ color: 'var(--crimson)' }}>{counts.absent}</div>
+        <div className="summary-cell">
+          <div className="summary-label">{t.absent}</div>
+          <div className="summary-val mono" style={{ color: 'var(--crimson)' }}>{counts.absent}</div>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{t.unmarked}</div>
-          <div className="kpi-value mono">{counts.unmarked}</div>
+        <div className="summary-cell">
+          <div className="summary-label">{t.unmarked}</div>
+          <div className="summary-val mono">{counts.unmarked}</div>
         </div>
       </div>
 
       <div className="panel">
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label={t.heading} tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>

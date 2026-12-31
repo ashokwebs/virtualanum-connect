@@ -70,20 +70,20 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
         </div>
       </div>
 
-      <div className="kpi-strip">
-        <div className="kpi-box">
-          <div className="kpi-label">{t.totalBilled}</div>
-          <div className="kpi-value mono">{totalBilled.toLocaleString()} HTG</div>
+      <div className="ledger-summary-bar">
+        <div className="summary-cell">
+          <div className="summary-label">{t.totalBilled}</div>
+          <div className="summary-val mono">{totalBilled.toLocaleString()} HTG</div>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{t.totalCollected}</div>
-          <div className="kpi-value mono" style={{ color: 'var(--emerald)' }}>
+        <div className="summary-cell">
+          <div className="summary-label">{t.totalCollected}</div>
+          <div className="summary-val mono" style={{ color: 'var(--emerald)' }}>
             {totalPaid.toLocaleString()} HTG
           </div>
         </div>
-        <div className="kpi-box">
-          <div className="kpi-label">{t.outstanding}</div>
-          <div className="kpi-value mono" style={{ color: totalDue > 0 ? 'var(--amber)' : 'var(--emerald)' }}>
+        <div className="summary-cell">
+          <div className="summary-label">{t.outstanding}</div>
+          <div className="summary-val mono" style={{ color: totalDue > 0 ? 'var(--amber)' : 'var(--emerald)' }}>
             {totalDue.toLocaleString()} HTG
           </div>
         </div>
@@ -141,7 +141,7 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
           <h3>{t.invoicesTitle}</h3>
           <span className="eco-tag">#ECOPAY</span>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label={t.invoicesTitle} tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>
@@ -198,7 +198,7 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
           <h3>{t.paymentsTitle}</h3>
           <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{payments.length} receipts</span>
         </div>
-        <div className="table-scroll">
+        <div className="table-scroll" role="region" aria-label={t.paymentsTitle} tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>

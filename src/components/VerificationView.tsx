@@ -144,8 +144,8 @@ export function VerificationView({
 
       {(tamperDemo || (ledgerStatus && !ledgerStatus.valid)) && (
         <div
-          className="split-banner"
-          style={{ background: 'var(--crimson-soft)', borderColor: 'var(--crimson)', color: 'var(--crimson)' }}
+          className="dispatch-action-strip"
+          style={{ background: 'var(--crimson-soft)', borderColor: 'var(--crimson)', borderLeftColor: 'var(--crimson)', color: 'var(--crimson)' }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
             <AlertTriangle size={16} /> {tamperDemo || ledgerStatus?.reason}

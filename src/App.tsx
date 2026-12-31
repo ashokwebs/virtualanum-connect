@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CheckSquare,
-  Columns2,
   Database,
   Globe,
   MessageSquare,
@@ -29,20 +28,20 @@ export function App() {
   const [db, setDb] = useState<PGlite | null>(null);
   const [bootError, setBootError] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
-  const [actorId, setActorId] = useState<number>(2); // Prof. Marc-Antoine Désir (Teacher)
+  const [actorId, setActorId] = useState<number>(2);
   const [locale, setLocale] = useState<Locale>('en');
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [tab, setTab] = useState<TabKey>('comms');
-  const [splitMode, setSplitMode] = useState(true); // Open with the signature Split Live Demo ready!
+  const [splitMode, setSplitMode] = useState(true);
   const [refreshToken, setRefreshToken] = useState(0);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [ledgerStatus, setLedgerStatus] = useState<LedgerVerificationResult | null>(null);
   const [checks, setChecks] = useState<CheckResult[]>([]);
-  const [toast, setToast] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? '' : cur)), 3200);
+  const showStatus = useCallback((msg: string) => {
+    setStatusMessage(msg);
   }, []);
 
   useEffect(() => {
@@ -97,9 +96,9 @@ export function App() {
     (msg: string) => {
       setRefreshToken((n) => n + 1);
       notifyOtherTabs(msg);
-      showToast(msg);
+      showStatus(msg);
     },
-    [showToast]
+    [showStatus]
   );
 
   const t = TEXT[locale];
@@ -117,56 +116,60 @@ export function App() {
   if (!db || !actor) {
     return (
       <div style={{ padding: 48, textAlign: 'center', color: 'var(--ink-muted)' }}>
-        <div style={{ fontWeight: 800, fontSize: 18, color: 'var(--ink)', marginBottom: 6 }}>{t.appName}</div>
+        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 22, color: 'var(--ink)', marginBottom: 6 }}>
+          {t.appName}
+        </div>
         <div>Starting embedded PostgreSQL (PGlite WASM)…</div>
       </div>
     );
   }
 
+  const navItems: { key: TabKey; label: string; icon: React.ReactNode; badge?: number }[] = [
+    { key: 'comms', label: t.tabs.comms, icon: <MessageSquare size={15} />, badge: unreadTotal },
+    { key: 'attendance', label: t.tabs.attendance, icon: <CheckSquare size={15} /> },
+    { key: 'ecopay', label: t.tabs.ecopay, icon: <Receipt size={15} /> },
+    { key: 'sql', label: t.tabs.sql, icon: <Database size={15} /> },
+    { key: 'verify', label: t.tabs.verify, icon: <ShieldCheck size={15} /> },
+  ];
+
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <div className="brand-group">
-            <div className="brand-mark">V</div>
+    <div className="shell-layout">
+      <aside className="shell-rail">
+        <div>
+          <div className="rail-brand">
+            <div className="rail-mark">V</div>
             <div>
-              <h1 className="brand-title">{t.appName}</h1>
-              <div className="brand-tags">
-                <span className="eco-tag">#VIRTUALANUM</span>
-                <span className="eco-tag">#ECOLANUM</span>
-                <span className="eco-tag">#ECOPAY</span>
-                <span className="eco-tag">#ECCLESIA</span>
-              </div>
+              <h1 className="rail-title">{t.appName}</h1>
+              <div className="rail-sub">Port-de-Paix · Ecolanum</div>
             </div>
           </div>
 
-          <div className="controls-group">
-            <button
-              type="button"
-              className={`status-pill ${ledgerStatus?.valid ? 'pill-emerald' : 'pill-crimson'}`}
-              onClick={() => setTab('verify')}
-            >
-              {ledgerStatus?.valid ? <ShieldCheck size={13} /> : <ShieldAlert size={13} />}
-              {ledgerStatus?.valid
-                ? `${t.ledgerOk} (${ledgerStatus.totalEntries}/${ledgerStatus.totalEntries})`
-                : t.ledgerBad}
-            </button>
-
-            {checks.length > 0 && (
+          <nav className="rail-nav" aria-label="Workspace sections">
+            {navItems.map((item) => (
               <button
+                key={item.key}
                 type="button"
-                className={`status-pill ${passedChecks === checks.length ? 'pill-cobalt' : 'pill-crimson'}`}
-                onClick={() => setTab('verify')}
+                className={`rail-link ${tab === item.key ? 'active' : ''}`}
+                onClick={() => setTab(item.key)}
               >
-                <span className="mono">
-                  {passedChecks}/{checks.length}
-                </span>{' '}
-                {t.checksLabel}
+                <span className="rail-link-inner">
+                  {item.icon}
+                  {item.label}
+                </span>
+                {item.badge ? <span className="rail-badge">{item.badge}</span> : null}
               </button>
-            )}
+            ))}
+          </nav>
+        </div>
 
+        <div className="rail-footer">
+          <div>
+            <label className="rail-field-label" htmlFor="role-select">
+              {locale === 'fr' ? 'Rôle actif' : 'Active Role'}
+            </label>
             <select
-              className="select"
+              id="role-select"
+              className="rail-select"
               value={actor.id}
               onChange={(e) => setActorId(Number(e.target.value))}
               aria-label="Active Member Role"
@@ -177,131 +180,156 @@ export function App() {
                 </option>
               ))}
             </select>
+          </div>
 
-            <button
-              type="button"
-              className={`btn btn-sm ${tab === 'comms' && splitMode ? 'btn-cobalt' : ''}`}
-              onClick={() => {
-                setTab('comms');
-                setSplitMode((v) => !v);
-              }}
-            >
-              <Columns2 size={14} /> {tab === 'comms' && splitMode ? t.exitSplit : t.splitDemo}
+          <div className="rail-status-list">
+            <button type="button" className="rail-status-btn" onClick={() => setTab('verify')}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {ledgerStatus?.valid ? (
+                  <ShieldCheck size={13} color="#34d399" />
+                ) : (
+                  <ShieldAlert size={13} color="#f87171" />
+                )}
+                {ledgerStatus?.valid ? t.ledgerOk : t.ledgerBad}
+              </span>
+              <span className="mono">
+                {ledgerStatus ? `${ledgerStatus.totalEntries}/${ledgerStatus.totalEntries}` : ''}
+              </span>
             </button>
 
+            {checks.length > 0 && (
+              <button type="button" className="rail-status-btn" onClick={() => setTab('verify')}>
+                <span>{t.checksLabel}</span>
+                <span className="mono" style={{ color: '#34d399' }}>
+                  {passedChecks}/{checks.length}
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="rail-utility-row">
             <button
               type="button"
-              className="btn btn-sm"
+              className="rail-util-btn"
               onClick={() => setLocale((l) => (l === 'en' ? 'fr' : 'en'))}
               aria-label="Toggle Language"
             >
-              <Globe size={14} /> {locale.toUpperCase()}
+              <Globe size={13} /> {locale.toUpperCase()}
             </button>
-
             <button
               type="button"
-              className="btn btn-sm"
+              className="rail-util-btn"
               onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
               aria-label="Toggle Theme"
             >
-              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+              {theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+              {theme === 'light' ? 'Dark' : 'Light'}
             </button>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <nav className="nav-tabs" aria-label="Workspace sections">
-        <div className="nav-tabs-inner">
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'comms' ? 'active' : ''}`}
-            onClick={() => setTab('comms')}
-          >
-            <MessageSquare size={15} /> {t.tabs.comms}
-            {unreadTotal > 0 && <span className="tab-badge">{unreadTotal}</span>}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'attendance' ? 'active' : ''}`}
-            onClick={() => setTab('attendance')}
-          >
-            <CheckSquare size={15} /> {t.tabs.attendance}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'ecopay' ? 'active' : ''}`}
-            onClick={() => setTab('ecopay')}
-          >
-            <Receipt size={15} /> {t.tabs.ecopay}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'sql' ? 'active' : ''}`}
-            onClick={() => setTab('sql')}
-          >
-            <Database size={15} /> {t.tabs.sql}
-          </button>
-          <button
-            type="button"
-            className={`tab-btn ${tab === 'verify' ? 'active' : ''}`}
-            onClick={() => setTab('verify')}
-          >
-            <ShieldCheck size={15} /> {t.tabs.verify}
-          </button>
+      <div className="workspace-col">
+        <div className="mobile-nav">
+          <div className="mobile-nav-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="rail-mark" style={{ width: 28, height: 28, fontSize: 15 }}>V</div>
+              <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16 }}>
+                {t.appName}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="rail-util-btn"
+                onClick={() => setLocale((l) => (l === 'en' ? 'fr' : 'en'))}
+              >
+                <Globe size={12} /> {locale.toUpperCase()}
+              </button>
+              <button
+                type="button"
+                className="rail-util-btn"
+                onClick={() => setTheme((th) => (th === 'light' ? 'dark' : 'light'))}
+              >
+                {theme === 'light' ? <Moon size={12} /> : <Sun size={12} />}
+              </button>
+            </div>
+          </div>
+          <div className="mobile-tabs-row">
+            {navItems.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={`mobile-tab ${tab === item.key ? 'active' : ''}`}
+                onClick={() => setTab(item.key)}
+              >
+                {item.icon} {item.label}
+                {item.badge ? <span className="rail-badge">{item.badge}</span> : null}
+              </button>
+            ))}
+          </div>
         </div>
-      </nav>
 
-      <main className="main-wrap">
-        {tab === 'comms' && (
-          <CommsWorkspace
-            db={db}
-            members={members}
-            actor={actor}
-            locale={locale}
-            splitMode={splitMode}
-            onToggleSplit={() => setSplitMode((v) => !v)}
-            refreshToken={refreshToken}
-            onMutate={handleMutate}
-          />
-        )}
-        {tab === 'attendance' && (
-          <AttendanceView
-            db={db}
-            actor={actor}
-            locale={locale}
-            refreshToken={refreshToken}
-            onMutate={handleMutate}
-          />
-        )}
-        {tab === 'ecopay' && (
-          <EcoPayView
-            db={db}
-            actor={actor}
-            locale={locale}
-            refreshToken={refreshToken}
-            onMutate={handleMutate}
-          />
-        )}
-        {tab === 'sql' && <SqlWorkbench db={db} locale={locale} refreshToken={refreshToken} />}
-        {tab === 'verify' && (
-          <VerificationView
-            db={db}
-            locale={locale}
-            refreshToken={refreshToken}
-            ledgerStatus={ledgerStatus}
-            checks={checks}
-            onChecksUpdated={setChecks}
-            onLedgerUpdated={setLedgerStatus}
-            onMutate={handleMutate}
-          />
-        )}
-      </main>
-
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
+        <div className="workspace-topbar">
+          <div className="workspace-crumbs">
+            <span className="workspace-date">{today}</span>
+            <span className="eco-tag">#VIRTUALANUM #ECOLANUM #ECOPAY #ECCLESIA</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {statusMessage && (
+              <div className="inline-feedback" role="status">
+                <ShieldCheck size={13} /> {statusMessage}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+
+        <main className="main-wrap">
+          {tab === 'comms' && (
+            <CommsWorkspace
+              db={db}
+              members={members}
+              actor={actor}
+              locale={locale}
+              splitMode={splitMode}
+              onToggleSplit={() => setSplitMode((v) => !v)}
+              refreshToken={refreshToken}
+              onMutate={handleMutate}
+            />
+          )}
+          {tab === 'attendance' && (
+            <AttendanceView
+              db={db}
+              actor={actor}
+              locale={locale}
+              refreshToken={refreshToken}
+              onMutate={handleMutate}
+            />
+          )}
+          {tab === 'ecopay' && (
+            <EcoPayView
+              db={db}
+              actor={actor}
+              locale={locale}
+              refreshToken={refreshToken}
+              onMutate={handleMutate}
+            />
+          )}
+          {tab === 'sql' && <SqlWorkbench db={db} locale={locale} refreshToken={refreshToken} />}
+          {tab === 'verify' && (
+            <VerificationView
+              db={db}
+              locale={locale}
+              refreshToken={refreshToken}
+              ledgerStatus={ledgerStatus}
+              checks={checks}
+              onChecksUpdated={setChecks}
+              onLedgerUpdated={setLedgerStatus}
+              onMutate={handleMutate}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
