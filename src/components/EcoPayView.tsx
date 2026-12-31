@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { QrCode, Wallet } from 'lucide-react';
+import { QrCode, Search, Wallet } from 'lucide-react';
 import type { PGlite } from '@electric-sql/pglite';
 import { getInvoices, getPayments, recordEcoPayPayment } from '../db/repository.js';
 import type { EcoPayInvoice, EcoPayPayment, Locale, Member, PaymentMethod } from '../db/types.js';
@@ -22,6 +22,8 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
   const [payMethod, setPayMethod] = useState<PaymentMethod>('MonCash');
   const [activeReceipt, setActiveReceipt] = useState<EcoPayPayment | null>(null);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'partial' | 'paid'>('all');
 
   const t = TEXT[locale].ecopay;
   const canCollect = actor.role === 'director' || actor.role === 'treasurer';
@@ -52,7 +54,7 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
     if (!payingInvoice) return;
     setError('');
     try {
-      const payment = await recordEcoPayPayment(db, actor, payingInvoice.id, payAmount, payMethod);
+      const payment = await recordEcoPayPayment(db, actor, payingInvoice.id, payAmount, payMethod, locale);
       setPayingInvoice(null);
       setActiveReceipt(payment);
       onMutate(`EcoPay ${payment.receipt_code}: ${payment.amount.toLocaleString()} ${payment.currency}`);
@@ -136,6 +138,34 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
         </div>
       )}
 
+      <div className="toolbar-filter-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 260px', maxWidth: 420 }}>
+          <Search size={15} color="var(--ink-muted)" />
+          <input
+            type="search"
+            className="input"
+            style={{ width: '100%' }}
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label={t.searchPlaceholder}
+          />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <select
+            className="select"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'pending' | 'partial' | 'paid')}
+            aria-label="Filter invoices by status"
+          >
+            <option value="all">{t.allStatuses}</option>
+            <option value="pending">Pending</option>
+            <option value="partial">Partial</option>
+            <option value="paid">Paid</option>
+          </select>
+        </div>
+      </div>
+
       <div className="panel" style={{ marginBottom: 18 }}>
         <div className="panel-header">
           <h3>{t.invoicesTitle}</h3>
@@ -156,7 +186,19 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
               </tr>
             </thead>
             <tbody>
-              {invoices.map((inv) => {
+              {invoices
+                .filter((inv) => {
+                  if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
+                  const q = search.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    inv.invoice_code.toLowerCase().includes(q) ||
+                    inv.student_name.toLowerCase().includes(q) ||
+                    inv.parent_name.toLowerCase().includes(q) ||
+                    inv.title.toLowerCase().includes(q)
+                  );
+                })
+                .map((inv) => {
                 const balance = inv.amount_due - inv.amount_paid;
                 const pill =
                   inv.status === 'paid' ? 'pill-emerald' : inv.status === 'partial' ? 'pill-amber' : 'pill-crimson';
@@ -165,7 +207,9 @@ export function EcoPayView({ db, actor, locale, refreshToken, onMutate }: Props)
                     <td className="mono" style={{ fontWeight: 600 }}>{inv.invoice_code}</td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{inv.student_name}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{inv.parent_name}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                        {inv.class_name} · {inv.parent_name}
+                      </div>
                     </td>
                     <td>{inv.title}</td>
                     <td className="num-right mono">{inv.amount_due.toLocaleString()} {inv.currency}</td>

@@ -6,17 +6,28 @@ export type PaymentMethod = 'MonCash' | 'NatCash' | 'Cash' | 'Bank';
 
 export interface Member {
   id: number;
+  user_id: string;
   full_name: string;
   role: Role;
+  department: string;
   email: string;
   phone: string;
   locale: Locale;
+}
+
+export interface DemoAccountCredential {
+  user_id: string;
+  password: string;
+  full_name: string;
+  role: Role;
+  department: string;
 }
 
 export interface ClassRoom {
   id: number;
   name: string;
   grade_level: string;
+  room_code: string;
   teacher_id: number;
   teacher_name?: string;
 }
@@ -27,9 +38,14 @@ export interface StudentRow {
   student_code: string;
   class_id: number;
   class_name: string;
+  grade_level: string;
+  room_code: string;
   parent_id: number;
   parent_name: string;
   parent_phone: string;
+  guardian_relation: string;
+  emergency_note: string;
+  enrollment_status: 'active' | 'scholarship' | 'review';
   tuition_annual_htg: number;
   today_status: AttendanceStatus | null;
   today_note: string;

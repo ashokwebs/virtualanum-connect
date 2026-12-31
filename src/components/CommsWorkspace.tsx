@@ -123,11 +123,14 @@ function ThreadMessagesPane({
           </div>
         ) : (
           messages.map((m) => {
+            const isMine = m.sender_id === paneActor.id && m.msg_type === 'text';
             const cls =
               m.msg_type === 'system_alert'
                 ? 'alert'
                 : m.msg_type === 'ecopay_receipt'
                 ? 'receipt'
+                : isMine
+                ? 'is-mine'
                 : m.pinned
                 ? 'pinned'
                 : '';
@@ -254,7 +257,9 @@ export function CommsWorkspace({
     try {
       setChannel('student-thread');
       setStudentId(3);
-      const res = await markAttendance(db, teacher, 3, today, 'absent', 'Absence signalée en démo');
+      const demoNote =
+        locale === 'fr' ? 'Absence signalée en démo' : 'Unexcused absence reported in live demo';
+      const res = await markAttendance(db, teacher, 3, today, 'absent', demoNote, locale);
       onMutate(
         res.alerted
           ? locale === 'fr'
@@ -280,7 +285,7 @@ export function CommsWorkspace({
         return;
       }
       const amt = Math.min(2500, inv.amount_due - inv.amount_paid);
-      const pay = await recordEcoPayPayment(db, treasurer, inv.id, amt, 'MonCash');
+      const pay = await recordEcoPayPayment(db, treasurer, inv.id, amt, 'MonCash', locale);
       onMutate(`EcoPay ${pay.receipt_code}: ${amt} ${inv.currency} recorded & sent to parent`);
     } catch (err) {
       onMutate(err instanceof Error ? err.message : String(err));

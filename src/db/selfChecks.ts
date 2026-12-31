@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import {
+  authenticateMember,
   exportDatabaseSnapshot,
   getChannels,
   getInvoices,
@@ -19,7 +20,7 @@ import {
 import type { CheckResult } from './types.js';
 
 /**
- * Runs 20 deterministic verification checks against an isolated in-memory
+ * Runs 22 deterministic verification checks against an isolated in-memory
  * PostgreSQL (PGlite) instance so live IndexedDB demo state is never disturbed.
  */
 export async function runVerificationSuite(): Promise<CheckResult[]> {
@@ -234,10 +235,10 @@ export async function runVerificationSuite(): Promise<CheckResult[]> {
        GROUP BY class_name
        ORDER BY total_due DESC;`
     );
-    if (q.rowCount !== 2 || !q.columns.includes('total_due')) {
-      throw new Error('Unexpected SQL JOIN result');
+    if (q.rowCount !== 4 || !q.columns.includes('total_due')) {
+      throw new Error(`Unexpected SQL JOIN result (${q.rowCount} rows)`);
     }
-    return `2 classes aggregated in ${q.elapsedMs}ms`;
+    return `4 classes aggregated in ${q.elapsedMs}ms`;
   });
 
   await check('AUD-18', 'Audit & SQL', 'SQL Workbench blocks destructive write/DDL statements', async () => {
@@ -249,13 +250,30 @@ export async function runVerificationSuite(): Promise<CheckResult[]> {
     throw new Error('Destructive query was not blocked');
   });
 
-  await check('AUD-19', 'Audit & SQL', 'SHA-256 audit chain verifies cleanly from genesis', async () => {
+  await check('AUTH-19', 'Role Isolation', 'User ID + SHA-256 password authenticates and seals audit link', async () => {
+    const logged = await authenticateMember(db, 't.toussaint', 'toussaint2026');
+    if (logged.role !== 'teacher' || logged.user_id !== 't.toussaint') {
+      throw new Error('Expected Prof. Toussaint member');
+    }
+    return `Authenticated ${logged.user_id} (${logged.role})`;
+  });
+
+  await check('AUTH-20', 'Role Isolation', 'Wrong password login attempt is rejected', async () => {
+    try {
+      await authenticateMember(db, 't.desir', 'wrong-passcode');
+    } catch {
+      return 'Invalid passcode rejected cleanly';
+    }
+    throw new Error('Invalid password was accepted');
+  });
+
+  await check('AUD-21', 'Audit & SQL', 'SHA-256 audit chain verifies cleanly from genesis', async () => {
     const v = await verifyAuditChain(db);
-    if (!v.valid || v.totalEntries < 5) throw new Error(v.reason);
+    if (!v.valid || v.totalEntries < 7) throw new Error(v.reason);
     return `${v.totalEntries}/${v.totalEntries} links verified`;
   });
 
-  await check('AUD-20', 'Audit & SQL', 'Audit chain catches 1-byte tampering immediately', async () => {
+  await check('AUD-22', 'Audit & SQL', 'Audit chain catches 1-byte tampering immediately', async () => {
     await db.query(`UPDATE audit_chain SET payload_json = '{"tampered":true}' WHERE seq = 2;`);
     const v = await verifyAuditChain(db);
     if (v.valid || v.brokenAtSeq !== 2) {

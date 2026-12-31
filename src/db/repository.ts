@@ -10,6 +10,7 @@ import type {
   EcoPayInvoice,
   EcoPayPayment,
   LedgerVerificationResult,
+  Locale,
   Member,
   MessageRow,
   PaymentMethod,
@@ -70,15 +71,59 @@ async function appendAudit(
 }
 
 export async function getMembers(db: PGlite): Promise<Member[]> {
-  const res = await db.query<Member>('SELECT id, full_name, role, email, phone, locale FROM members ORDER BY id;');
+  const res = await db.query<Member>(
+    'SELECT id, user_id, full_name, role, department, email, phone, locale FROM members ORDER BY id;'
+  );
   return res.rows;
+}
+
+/**
+ * Authenticates a member against PostgreSQL using their User ID and SHA-256 hashed password.
+ * Appends a MEMBER_LOGIN record to the cryptographic audit chain upon success.
+ */
+export async function authenticateMember(
+  db: PGlite,
+  userId: string,
+  password: string
+): Promise<Member> {
+  const cleanId = userId.trim().toLowerCase();
+  if (!cleanId || !password) {
+    throw new Error('User ID and password are required.');
+  }
+  const enteredHash = await sha256Hex(password);
+  const res = await db.query<Member & { password_hash: string }>(
+    `SELECT id, user_id, password_hash, full_name, role, department, email, phone, locale
+     FROM members
+     WHERE LOWER(user_id) = $1
+     LIMIT 1;`,
+    [cleanId]
+  );
+  const row = res.rows[0];
+  if (!row || row.password_hash !== enteredHash) {
+    throw new Error('Invalid User ID or password.');
+  }
+  const member: Member = {
+    id: row.id,
+    user_id: row.user_id,
+    full_name: row.full_name,
+    role: row.role,
+    department: row.department,
+    email: row.email,
+    phone: row.phone,
+    locale: row.locale,
+  };
+  await appendAudit(db, member, 'MEMBER_LOGIN', 'members', member.user_id, {
+    user_id: member.user_id,
+    role: member.role,
+  });
+  return member;
 }
 
 export async function getClasses(db: PGlite, actor: Member): Promise<ClassRoom[]> {
   const where = actor.role === 'teacher' ? 'WHERE c.teacher_id = $1' : '';
   const params = actor.role === 'teacher' ? [actor.id] : [];
   const res = await db.query<ClassRoom>(
-    `SELECT c.id, c.name, c.grade_level, c.teacher_id, m.full_name AS teacher_name
+    `SELECT c.id, c.name, c.grade_level, c.room_code, c.teacher_id, m.full_name AS teacher_name
      FROM classes c
      JOIN members m ON m.id = c.teacher_id
      ${where}
@@ -121,9 +166,14 @@ export async function getStudentsForDate(
        s.student_code,
        s.class_id,
        c.name AS class_name,
+       c.grade_level,
+       c.room_code,
        s.parent_id,
        p.full_name AS parent_name,
        p.phone AS parent_phone,
+       s.guardian_relation,
+       s.emergency_note,
+       s.enrollment_status,
        s.tuition_annual_htg,
        a.status AS today_status,
        COALESCE(a.note, '') AS today_note
@@ -150,7 +200,8 @@ export async function markAttendance(
   studentId: number,
   attDate: string,
   status: AttendanceStatus,
-  note = ''
+  note = '',
+  locale: Locale = 'en'
 ): Promise<{ alerted: boolean; corrected: boolean }> {
   if (actor.role !== 'director' && actor.role !== 'teacher') {
     throw new Error('Access denied: only teachers or directors can record attendance.');
@@ -198,7 +249,10 @@ export async function markAttendance(
       const labelFr = status === 'absent' ? 'ABSENT(E)' : 'EN RETARD';
       const labelEn = status === 'absent' ? 'ABSENT' : 'LATE';
       const suffix = note.trim() ? ` — ${note.trim()}` : '';
-      const body = `Alerte présence (${attDate}) : ${student.full_name} marqué(e) ${labelFr} / marked ${labelEn}${suffix}.`;
+      const body =
+        locale === 'fr'
+          ? `Alerte présence (${attDate}) : ${student.full_name} marqué(e) ${labelFr}${suffix}.`
+          : `Attendance Alert (${attDate}): ${student.full_name} marked ${labelEn}${suffix}.`;
       await db.query(
         `INSERT INTO messages (channel_slug, student_id, sender_id, sender_role, msg_type, body, metadata_json)
          VALUES ('student-thread', $1, $2, $3, 'system_alert', $4, $5);`,
@@ -206,7 +260,10 @@ export async function markAttendance(
       );
       alerted = true;
     } else if (status === 'present' && (prevStatus === 'late' || prevStatus === 'absent')) {
-      const body = `Correction (${attDate}) : ${student.full_name} est maintenant marqué(e) PRÉSENT(E) / marked PRESENT.`;
+      const body =
+        locale === 'fr'
+          ? `Correction (${attDate}) : ${student.full_name} est maintenant marqué(e) PRÉSENT(E).`
+          : `Attendance Correction (${attDate}): ${student.full_name} is now marked PRESENT.`;
       await db.query(
         `INSERT INTO messages (channel_slug, student_id, sender_id, sender_role, msg_type, body, metadata_json)
          VALUES ('student-thread', $1, $2, $3, 'system_alert', $4, $5);`,
@@ -463,7 +520,8 @@ export async function recordEcoPayPayment(
   actor: Member,
   invoiceId: number,
   amount: number,
-  method: PaymentMethod
+  method: PaymentMethod,
+  locale: Locale = 'en'
 ): Promise<EcoPayPayment> {
   if (actor.role !== 'director' && actor.role !== 'treasurer') {
     throw new Error('Access denied: only Treasurer or Director can record EcoPay payments.');
@@ -513,7 +571,10 @@ export async function recordEcoPayPayment(
       invoiceId,
     ]);
 
-    const receiptBody = `Reçu EcoPay ${receiptCode} (${method}) : ${amount.toLocaleString()} ${inv.currency} reçu pour ${inv.title}. Statut: ${newStatus.toUpperCase()}.`;
+    const receiptBody =
+      locale === 'fr'
+        ? `Reçu EcoPay ${receiptCode} (${method}) : ${amount.toLocaleString()} ${inv.currency} reçu pour ${inv.title}. Statut : ${newStatus.toUpperCase()}.`
+        : `EcoPay Receipt ${receiptCode} (${method}): ${amount.toLocaleString()} ${inv.currency} received for ${inv.title}. Status: ${newStatus.toUpperCase()}.`;
     await db.query(
       `INSERT INTO messages (channel_slug, student_id, sender_id, sender_role, msg_type, body, metadata_json)
        VALUES ('student-thread', $1, $2, $3, 'ecopay_receipt', $4, $5);`,

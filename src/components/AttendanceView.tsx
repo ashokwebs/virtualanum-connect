@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { Bell, CheckCircle2, Clock, Search, XCircle } from 'lucide-react';
 import type { PGlite } from '@electric-sql/pglite';
 import { getClasses, getStudentsForDate, markAttendance } from '../db/repository.js';
 import type { AttendanceStatus, ClassRoom, Locale, Member, StudentRow } from '../db/types.js';
@@ -19,6 +19,7 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
   const [classId, setClassId] = useState<number | undefined>(undefined);
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const [search, setSearch] = useState('');
 
   const t = TEXT[locale].attendance;
   const canEdit = actor.role === 'director' || actor.role === 'teacher';
@@ -38,7 +39,7 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
 
   const handleChoose = async (st: StudentRow, status: AttendanceStatus) => {
     const note = notes[st.id] ?? st.today_note ?? '';
-    const res = await markAttendance(db, actor, st.id, attDate, status, note);
+    const res = await markAttendance(db, actor, st.id, attDate, status, note, locale);
     if (res.alerted) {
       onMutate(
         locale === 'fr'
@@ -57,19 +58,31 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
   };
 
   const handleMarkAllPresent = async () => {
-    for (const st of students) {
+    for (const st of filteredStudents) {
       if (!st.today_status) {
-        await markAttendance(db, actor, st.id, attDate, 'present');
+        await markAttendance(db, actor, st.id, attDate, 'present', '', locale);
       }
     }
     onMutate(locale === 'fr' ? 'Tous les élèves non saisis marqués présents' : 'All unmarked students marked present');
   };
 
+  const q = search.trim().toLowerCase();
+  const filteredStudents = q
+    ? students.filter(
+        (s) =>
+          s.full_name.toLowerCase().includes(q) ||
+          s.student_code.toLowerCase().includes(q) ||
+          s.parent_name.toLowerCase().includes(q) ||
+          s.class_name.toLowerCase().includes(q) ||
+          s.emergency_note.toLowerCase().includes(q)
+      )
+    : students;
+
   const counts = {
-    present: students.filter((s) => s.today_status === 'present').length,
-    late: students.filter((s) => s.today_status === 'late').length,
-    absent: students.filter((s) => s.today_status === 'absent').length,
-    unmarked: students.filter((s) => !s.today_status).length,
+    present: filteredStudents.filter((s) => s.today_status === 'present').length,
+    late: filteredStudents.filter((s) => s.today_status === 'late').length,
+    absent: filteredStudents.filter((s) => s.today_status === 'absent').length,
+    unmarked: filteredStudents.filter((s) => !s.today_status).length,
   };
 
   return (
@@ -135,6 +148,24 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
         </div>
       </div>
 
+      <div className="toolbar-filter-row">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 260px', maxWidth: 420 }}>
+          <Search size={15} color="var(--ink-muted)" />
+          <input
+            type="search"
+            className="input"
+            style={{ width: '100%' }}
+            placeholder={t.searchPlaceholder}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label={t.searchPlaceholder}
+          />
+        </div>
+        <span className="mono" style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+          {filteredStudents.length} / {students.length} students
+        </span>
+      </div>
+
       <div className="panel">
         <div className="table-scroll" role="region" aria-label={t.heading} tabIndex={0}>
           <table className="data-table">
@@ -149,7 +180,7 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
               </tr>
             </thead>
             <tbody>
-              {students.map((st) => {
+              {filteredStudents.map((st) => {
                 const pillCls =
                   st.today_status === 'present'
                     ? 'pill-emerald'
@@ -161,12 +192,31 @@ export function AttendanceView({ db, actor, locale, refreshToken, onMutate }: Pr
                 return (
                   <tr key={st.id}>
                     <td>
-                      <div style={{ fontWeight: 700 }}>{st.full_name}</div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700 }}>{st.full_name}</span>
+                        {st.enrollment_status === 'scholarship' && (
+                          <span className="eco-tag" style={{ fontSize: 10.5 }}>SCHOLAR</span>
+                        )}
+                        {st.enrollment_status === 'review' && (
+                          <span className="status-pill pill-amber" style={{ fontSize: 10.5, padding: '1px 6px' }}>REVIEW</span>
+                        )}
+                      </div>
                       <div className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{st.student_code}</div>
+                      {st.emergency_note && (
+                        <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>{st.emergency_note}</div>
+                      )}
                     </td>
-                    <td>{st.class_name}</td>
                     <td>
-                      <div>{st.parent_name}</div>
+                      <div style={{ fontWeight: 600 }}>{st.class_name}</div>
+                      <div className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                        {st.grade_level}{st.room_code ? ` · ${st.room_code}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      <div>
+                        {st.parent_name}{' '}
+                        <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>({st.guardian_relation})</span>
+                      </div>
                       <div className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>{st.parent_phone}</div>
                     </td>
                     <td>

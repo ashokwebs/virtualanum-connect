@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { initDatabase } from './repository.js';
 
-const DB_NAME = 'idb://virtualanum-connect-v1';
+const DB_NAME = 'idb://virtualanum-connect-v2';
 const CHANNEL_NAME = 'virtualanum-connect-sync';
 
 let dbPromise: Promise<PGlite> | null = null;

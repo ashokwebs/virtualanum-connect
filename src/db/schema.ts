@@ -1,11 +1,14 @@
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS members (
   id SERIAL PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('director', 'teacher', 'parent', 'treasurer')),
+  department TEXT NOT NULL DEFAULT '',
   email TEXT NOT NULL UNIQUE,
   phone TEXT NOT NULL,
-  locale TEXT NOT NULL DEFAULT 'fr' CHECK (locale IN ('en', 'fr')),
+  locale TEXT NOT NULL DEFAULT 'en' CHECK (locale IN ('en', 'fr')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -13,6 +16,7 @@ CREATE TABLE IF NOT EXISTS classes (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   grade_level TEXT NOT NULL,
+  room_code TEXT NOT NULL DEFAULT '',
   teacher_id INTEGER NOT NULL REFERENCES members(id)
 );
 
@@ -22,6 +26,9 @@ CREATE TABLE IF NOT EXISTS students (
   student_code TEXT NOT NULL UNIQUE,
   class_id INTEGER NOT NULL REFERENCES classes(id),
   parent_id INTEGER NOT NULL REFERENCES members(id),
+  guardian_relation TEXT NOT NULL DEFAULT 'Parent',
+  emergency_note TEXT NOT NULL DEFAULT '',
+  enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK (enrollment_status IN ('active', 'scholarship', 'review')),
   tuition_annual_htg INTEGER NOT NULL CHECK (tuition_annual_htg >= 0)
 );
 
@@ -109,9 +116,13 @@ SELECT
   s.full_name AS student_name,
   c.name AS class_name,
   c.grade_level,
+  c.room_code,
   t.full_name AS teacher_name,
   p.full_name AS parent_name,
   p.phone AS parent_phone,
+  s.guardian_relation,
+  s.emergency_note,
+  s.enrollment_status,
   COALESCE(SUM(i.amount_due), 0) AS total_billed,
   COALESCE(SUM(i.amount_paid), 0) AS total_paid,
   COALESCE(SUM(i.amount_due - i.amount_paid), 0) AS balance_due
@@ -120,5 +131,5 @@ JOIN classes c ON c.id = s.class_id
 JOIN members t ON t.id = c.teacher_id
 JOIN members p ON p.id = s.parent_id
 LEFT JOIN ecopay_invoices i ON i.student_id = s.id
-GROUP BY s.id, s.student_code, s.full_name, c.name, c.grade_level, t.full_name, p.full_name, p.phone;
+GROUP BY s.id, s.student_code, s.full_name, c.name, c.grade_level, c.room_code, t.full_name, p.full_name, p.phone, s.guardian_relation, s.emergency_note, s.enrollment_status;
 `;
