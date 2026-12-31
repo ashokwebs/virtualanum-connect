@@ -64,20 +64,17 @@ export function LoginModal({
         <div className="login-hero-col">
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-              <div
+              <img
+                src="/logo.png"
+                alt="Virtualanum Connect"
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 9,
-                  background: 'rgba(255,255,255,0.18)',
-                  display: 'grid',
-                  placeItems: 'center',
-                  fontWeight: 800,
-                  fontSize: 20,
+                  width: 42,
+                  height: 42,
+                  borderRadius: 10,
+                  objectFit: 'cover',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
                 }}
-              >
-                V
-              </div>
+              />
               <div>
                 <div style={{ fontWeight: 800, fontSize: 18, lineHeight: 1.15 }}>Virtualanum</div>
                 <div style={{ fontSize: 11.5, opacity: 0.85 }}>Ecolanum · EcoPay · Ecclesia</div>

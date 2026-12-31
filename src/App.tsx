@@ -238,7 +238,7 @@ export function App() {
       <aside className="shell-rail">
         <div>
           <div className="rail-brand">
-            <div className="rail-mark">V</div>
+            <img src="/logo.png" alt="Virtualanum Connect" className="rail-mark-img" />
             <div className="rail-brand-text">
               <h1 className="rail-title">{t.appName}</h1>
               <div className="rail-sub">
@@ -339,7 +339,12 @@ export function App() {
         <div className="mobile-nav">
           <div className="mobile-nav-top">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <div className="rail-mark" style={{ width: 28, height: 28, fontSize: 15 }}>V</div>
+              <img
+                src="/logo.png"
+                alt="Virtualanum Connect"
+                className="rail-mark-img"
+                style={{ width: 28, height: 28, borderRadius: 6 }}
+              />
               <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 16 }}>
                 {t.appName}
               </span>
