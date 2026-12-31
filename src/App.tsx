@@ -77,25 +77,34 @@ export function App() {
 
   useEffect(() => {
     let mounted = true;
+    let bgTimer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       try {
         const instance = await getBrowserDb();
-        const [mList, auditRes, checkRes] = await Promise.all([
+        const [mList, auditRes] = await Promise.all([
           getMembers(instance),
           verifyAuditChain(instance),
-          runVerificationSuite(),
         ]);
         if (!mounted) return;
         setDb(instance);
         setMembers(mList);
         setLedgerStatus(auditRes);
-        setChecks(checkRes);
+
+        // Defer the isolated 22-check test suite until after initial UI paint
+        bgTimer = setTimeout(() => {
+          runVerificationSuite()
+            .then((checkRes) => {
+              if (mounted) setChecks(checkRes);
+            })
+            .catch(() => {});
+        }, 120);
       } catch (err) {
         if (mounted) setBootError(err instanceof Error ? err.message : String(err));
       }
     })();
     return () => {
       mounted = false;
+      if (bgTimer) clearTimeout(bgTimer);
     };
   }, []);
 
@@ -178,11 +187,105 @@ export function App() {
 
   if (!db || !actor) {
     return (
-      <div style={{ padding: 48, textAlign: 'center', color: 'var(--ink-muted)' }}>
-        <div style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 22, color: 'var(--ink)', marginBottom: 6 }}>
-          {t.appName}
+      <div className="shell-layout">
+        <aside className="shell-rail">
+          <div>
+            <div className="rail-brand">
+              <img src="/logo.png" alt="Virtualanum Connect" className="rail-mark-img" />
+              <div className="rail-brand-text">
+                <h1 className="rail-title">{t.appName}</h1>
+                <div className="rail-sub">Campus Portal · Ecolanum</div>
+              </div>
+            </div>
+            <div className="rail-group-title">Campus Portal</div>
+            <div className="rail-nav">
+              <div className="rail-link active">
+                <span className="rail-link-inner">
+                  <LayoutDashboard size={15} /> Dashboard
+                </span>
+              </div>
+              <div className="rail-link">
+                <span className="rail-link-inner">
+                  <MessageSquare size={15} /> Messages
+                </span>
+              </div>
+              <div className="rail-link">
+                <span className="rail-link-inner">
+                  <CheckSquare size={15} /> Attendance
+                </span>
+              </div>
+              <div className="rail-link">
+                <span className="rail-link-inner">
+                  <Receipt size={15} /> EcoPay Finance
+                </span>
+              </div>
+            </div>
+          </div>
+          <div className="rail-footer">
+            <div className="rail-status-btn">
+              <span>PostgreSQL WASM</span>
+              <span className="mono" style={{ color: '#38bdf8' }}>Initializing…</span>
+            </div>
+          </div>
+        </aside>
+        <div className="workspace-col">
+          <div className="workspace-topbar">
+            <div className="workspace-crumbs">
+              <span className="workspace-date">{today}</span>
+              <span className="eco-tag mono" role="status">
+                Warming PostgreSQL WASM (IndexedDB)…
+              </span>
+            </div>
+          </div>
+          <main className="main-wrap">
+            <div className="page-header">
+              <div>
+                <h2>Campus Overview Dashboard</h2>
+                <p>Virtualanum Campus Portal · Port-de-Paix · Preparing live SQL engine…</p>
+              </div>
+            </div>
+            <div className="overview-stats-grid">
+              <div className="stat-tile stat-blue">
+                <div className="stat-tile-icon"><LayoutDashboard size={18} /></div>
+                <div>
+                  <div className="stat-tile-label">Enrolled Students</div>
+                  <div className="stat-tile-val mono">12</div>
+                  <div className="stat-tile-sub">4 classes · 12 accounts</div>
+                </div>
+              </div>
+              <div className="stat-tile stat-teal">
+                <div className="stat-tile-icon"><KeyRound size={18} /></div>
+                <div>
+                  <div className="stat-tile-label">Faculty &amp; Teachers</div>
+                  <div className="stat-tile-val mono">4</div>
+                  <div className="stat-tile-sub">SHA-256 credentials ready</div>
+                </div>
+              </div>
+              <div className="stat-tile stat-emerald">
+                <div className="stat-tile-icon"><CheckSquare size={18} /></div>
+                <div>
+                  <div className="stat-tile-label">Verification Suite</div>
+                  <div className="stat-tile-val mono">22</div>
+                  <div className="stat-tile-sub">PostgreSQL &amp; SHA-256 checks</div>
+                </div>
+              </div>
+              <div className="stat-tile stat-amber">
+                <div className="stat-tile-icon"><Receipt size={18} /></div>
+                <div>
+                  <div className="stat-tile-label">EcoPay Ledger</div>
+                  <div className="stat-tile-val mono">12 Invoices</div>
+                  <div className="stat-tile-sub">MonCash · NatCash · Bank · Cash</div>
+                </div>
+              </div>
+            </div>
+            <div className="panel" style={{ padding: 16 }}>
+              <div style={{ fontWeight: 700, marginBottom: 8 }}>Campus Classes Initializing in PostgreSQL</div>
+              <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+                Grade 6A · Sciences (B-102) · Grade 12 · STEM (S-204) · Grade 8B · Humanities (B-108) · Grade 10 · Commerce (C-201)
+              </div>
+            </div>
+          </main>
         </div>
-        <div>Starting embedded PostgreSQL (PGlite WASM)…</div>
       </div>
     );
   }

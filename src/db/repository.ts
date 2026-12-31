@@ -28,7 +28,12 @@ export interface SqlQueryResult {
  * Initializes schema and seeds data if the database is empty.
  */
 export async function initDatabase(db: PGlite): Promise<void> {
-  await db.exec(SCHEMA_SQL);
+  const tblRes = await db.query<{ rel: string | null }>(
+    `SELECT to_regclass('public.members')::text AS rel;`
+  );
+  if (!tblRes.rows[0]?.rel) {
+    await db.exec(SCHEMA_SQL);
+  }
   const res = await db.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM members;');
   if (Number(res.rows[0]?.count ?? 0) === 0) {
     await seedDatabase(db);

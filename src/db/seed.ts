@@ -104,7 +104,7 @@ export async function seedDatabase(db: PGlite): Promise<void> {
     RESTART IDENTITY CASCADE;
   `);
 
-  // 1. Hash all member credentials with real SHA-256 and insert deterministically (IDs 1..12)
+  // 1. Hash all member credentials in parallel, then batch-insert in one query (IDs 1..12)
   const memberSpecs: Array<{
     acct: DemoAccountCredential;
     email: string;
@@ -125,14 +125,27 @@ export async function seedDatabase(db: PGlite): Promise<void> {
     { acct: DEMO_ACCOUNTS[11], email: 'r.moise@example.ht', phone: '+509 3712-4479', locale: 'en' },
   ];
 
-  for (const m of memberSpecs) {
-    const pwHash = await sha256Hex(m.acct.password);
-    await db.query(
-      `INSERT INTO members (user_id, password_hash, full_name, role, department, email, phone, locale)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8);`,
-      [m.acct.user_id, pwHash, m.acct.full_name, m.acct.role, m.acct.department, m.email, m.phone, m.locale]
-    );
-  }
+  const memberHashes = await Promise.all(memberSpecs.map((m) => sha256Hex(m.acct.password)));
+  const memberValuesSql = memberSpecs
+    .map((_, i) => {
+      const b = i * 8;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8})`;
+    })
+    .join(', ');
+  const memberParams = memberSpecs.flatMap((m, i) => [
+    m.acct.user_id,
+    memberHashes[i],
+    m.acct.full_name,
+    m.acct.role,
+    m.acct.department,
+    m.email,
+    m.phone,
+    m.locale,
+  ]);
+  await db.query(
+    `INSERT INTO members (user_id, password_hash, full_name, role, department, email, phone, locale) VALUES ${memberValuesSql};`,
+    memberParams
+  );
 
   // 2. Four Classes across four teachers
   await db.exec(`
@@ -239,16 +252,19 @@ export async function seedDatabase(db: PGlite): Promise<void> {
     { inv: 10, amt: 10500, method: 'Bank', code: 'ECP-2026-0007' },
   ];
 
-  const hashes: string[] = [];
-  for (const p of paymentSeeds) {
-    const h = await sha256Hex(`${p.code}|${p.inv}|${p.amt}|${p.method}`);
-    hashes.push(h);
-    await db.query(
-      `INSERT INTO ecopay_payments (invoice_id, amount, method, receipt_code, recorded_by, payload_hash)
-       VALUES ($1, $2, $3, $4, 4, $5);`,
-      [p.inv, p.amt, p.method, p.code, h]
-    );
-  }
+  const hashes = await Promise.all(
+    paymentSeeds.map((p) => sha256Hex(`${p.code}|${p.inv}|${p.amt}|${p.method}`))
+  );
+  const payValuesSql = paymentSeeds
+    .map((_, i) => {
+      const b = i * 5;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, 4, $${b + 5})`;
+    })
+    .join(', ');
+  await db.query(
+    `INSERT INTO ecopay_payments (invoice_id, amount, method, receipt_code, recorded_by, payload_hash) VALUES ${payValuesSql};`,
+    paymentSeeds.flatMap((p, i) => [p.inv, p.amt, p.method, p.code, hashes[i]])
+  );
 
   // 7. Clean English Messages (#ECCLESIA broadcasts + #VIRTUALANUM 2-way threads + #ECOPAY receipts)
   await db.query(
@@ -328,6 +344,18 @@ export async function seedDatabase(db: PGlite): Promise<void> {
     },
   ];
 
+  const auditRows: Array<{
+    seq: number;
+    actor_id: number;
+    actor_role: string;
+    action: string;
+    table_name: string;
+    record_pk: string;
+    payload_json: string;
+    prev_hash: string;
+    entry_hash: string;
+  }> = [];
+
   let prevHash = GENESIS_HASH;
   for (let i = 0; i < seedEvents.length; i++) {
     const seq = i + 1;
@@ -342,11 +370,29 @@ export async function seedDatabase(db: PGlite): Promise<void> {
       payload_json: ev.payload_json,
       prev_hash: prevHash,
     });
-    await db.query(
-      `INSERT INTO audit_chain (seq, actor_id, actor_role, action, table_name, record_pk, payload_json, prev_hash, entry_hash)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);`,
-      [seq, ev.actor_id, ev.actor_role, ev.action, ev.table_name, ev.record_pk, ev.payload_json, prevHash, entryHash]
-    );
+    auditRows.push({ ...ev, seq, prev_hash: prevHash, entry_hash: entryHash });
     prevHash = entryHash;
   }
+
+  const auditValuesSql = auditRows
+    .map((_, i) => {
+      const b = i * 9;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6}, $${b + 7}, $${b + 8}, $${b + 9})`;
+    })
+    .join(', ');
+  await db.query(
+    `INSERT INTO audit_chain (seq, actor_id, actor_role, action, table_name, record_pk, payload_json, prev_hash, entry_hash)
+     VALUES ${auditValuesSql};`,
+    auditRows.flatMap((r) => [
+      r.seq,
+      r.actor_id,
+      r.actor_role,
+      r.action,
+      r.table_name,
+      r.record_pk,
+      r.payload_json,
+      r.prev_hash,
+      r.entry_hash,
+    ])
+  );
 }
